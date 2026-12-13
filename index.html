@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BuildYourSite – Dashboard</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#0f172a;--mu:#64748b;--ln:#e2e8f0;--ac:#2563eb;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--hd:#0f172a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--card:#131c2e;--tx:#e6ebf5;--mu:#8fa0bb;--ln:#24324b;--ac:#5b8dff;--ok:#34d399;--bad:#f87171;--warn:#fbbf24;--hd:#0b1220;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1220;--card:#131c2e;--tx:#e6ebf5;--mu:#8fa0bb;--ln:#24324b;--ac:#5b8dff;--ok:#34d399;--bad:#f87171;--warn:#fbbf24;--hd:#0b1220;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding-bottom:84px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--hd);z-index:10}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--hd);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}
+.tag{font-size:11px;font-weight:700;background:#f59e0b;color:#111;padding:3px 8px;border-radius:99px;white-space:nowrap}
+main{padding:14px;max-width:760px;margin:auto}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:12px}
+.c h3{margin:0 0 6px;font-size:16px}.mu{color:var(--mu);font-size:14px}
+.b{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.ac{color:var(--ac)}.muc{color:var(--mu)}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx)}
+button{font:inherit;font-weight:600;padding:11px 14px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);min-height:44px}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}button.d{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1 1 auto}
+.chips button{font-size:14px;min-height:40px;font-weight:500}
+.t{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--ln);font-size:14px}
+.scroll{overflow-x:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tile{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px}.tile b{display:block;font-size:22px}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--ln);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:9}
+nav button{flex:1;border:0;background:none;font-size:12px;min-height:48px;color:var(--mu);position:relative}nav button.on{color:var(--ac)}nav i{display:block;font-style:normal;font-size:20px}
+.n{position:absolute;top:2px;right:18%;background:var(--bad);color:#fff;border-radius:99px;font-size:11px;padding:0 6px}
+.ban{background:var(--bad);color:#fff;padding:10px 14px;text-align:center;font-weight:700}
+#toast{position:fixed;left:14px;right:14px;bottom:100px;background:var(--tx);color:var(--bg);padding:12px;border-radius:10px;display:none;z-index:20}
+pre{white-space:pre-wrap;font-size:13px;margin:6px 0}
+
+select{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx)}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+</style></head><body>
+<header><h1>BuildYourSite</h1><span class="tag" id="tag"></span></header>
+<div id="ban"></div><main id="v"></main><div id="toast"></div>
+<nav id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])),uid=()=>Math.random().toString(36).slice(2,10);
+const toast=m=>{const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3500)};
+const stc={completed:"ok",failed:"bad",cancelled:"muc",waiting:"warn",waiting_approval:"warn",running:"ac",pending:"muc",paused:"warn"};
+const bd=t=>`<span class="b ${stc[t]||"muc"}">${esc(t.replace("_"," "))}</span>`;
+const sum=r=>r?Object.entries(r).map(([k,v])=>`${k}: ${Array.isArray(v)?v.length:v}`).join(", "):"";
+
+const Demo=(()=>{let S=null;try{S=JSON.parse(localStorage.getItem('bys')||'null')}catch(e){}S=S||{leads:[],emails:[],wfs:[],approvals:[],projects:[],invoices:[],stop:false};const save=()=>{try{localStorage.setItem('bys',JSON.stringify(S))}catch(e){}};
+const AUTO=new Set(["research.leads","lead.classify","demo.staging","draft.email","crm.update","crm.query","report.finance","report.delays"]),L3=new Set(["refund","payment.charge"]);
+const lvl=a=>L3.has(a)?3:AUTO.has(a)?1:2;
+const hash=s=>[...s].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
+const PKG=s=>s>=85?600000:s>=70?250000:90000;
+const ACT={
+"research.leads":p=>{const W=["Prime","Apex","Metro","City","Urban","Royal","Delta","Nova","Summit","Harbor"],K=["Garage","Motors","Auto Group","Workshop","Service"],ind=p.industry[0].toUpperCase()+p.industry.slice(1),ids=[];
+ for(let i=0;i<Math.min(p.n,50);i++){const name=`${W[i%10]} ${ind} ${K[(i/10|0)%5]}`,site=`https://${name.toLowerCase().replace(/\W+/g,"-")}.example`;if(S.leads.some(l=>l.site===site))continue;const id=uid();S.leads.push({id,company:name,site,email:"info@"+site.slice(8),city:p.city,score:40+hash(name)%61,status:"new",demo:false});ids.push(id)}return{lead_ids:ids}},
+"lead.classify":p=>{const q=[];S.leads.forEach(l=>{if((p.lead_ids||[]).includes(l.id)&&l.status==="new"&&l.score>=60){l.status="qualified";q.push(l.id)}});return{qualified_ids:q}},
+"demo.staging":p=>{const ids=(p.lead_ids||[]).slice(0,5);S.leads.forEach(l=>{if(ids.includes(l.id))l.demo=true});return{lead_ids:ids,published:false}},
+"draft.email":p=>{const o=[];(p.lead_ids||[]).forEach(id=>{const l=S.leads.find(x=>x.id===id);if(!l||S.emails.some(e=>e.lead===id&&Date.now()-e.ts<6048e5))return;const e={id:uid(),lead:id,subject:"A website idea for "+l.company,body:"Hi "+l.company+" team – we spotted a few quick wins on your site (mock draft).",status:"draft",ts:Date.now()};S.emails.push(e);o.push(e.id)});return{email_ids:o}},
+"email.send":p=>{let n=0;(p.email_ids||[]).forEach(id=>{const e=S.emails.find(x=>x.id===id);if(e&&e.status==="draft"){e.status="sent (MOCK)";const l=S.leads.find(x=>x.id===e.lead);if(l&&l.status==="qualified")l.status="contacted";n++}});return{confirmed:true,sent_mock:n}},
+"crm.update":()=>({note:"replies are simulated from the Leads tab"}),
+"crm.query":()=>({no_response:S.leads.filter(l=>l.status==="contacted").length}),
+"report.delays":()=>({delayed_projects:S.projects.filter(p=>p.status==="active"&&p.due<Date.now()).length}),
+"report.finance":()=>({revenue:S.invoices.filter(i=>i.status==="paid").reduce((a,i)=>a+i.amount,0)/100,outstanding:S.invoices.filter(i=>i.status==="issued").reduce((a,i)=>a+i.amount,0)/100}),
+"refund":p=>({confirmed:true,refunded_cents:p.amount_cents,note:"mock"})};
+const step=(key,agent,action,desc,deps=[],payload={})=>({key,agent,action,desc,deps,payload});
+function parse(c){c=c.trim().replace(/[.!]$/,"");let m=c.match(/^research (\d+) (.+?) (?:businesses |companies |firms )?in (.+)$/i);
+ if(m)return["Prospecting",[step("research","research","research.leads","Find and score companies",[],{industry:m[2],city:m[3],n:+m[1]}),step("qualify","sales","lead.classify","Qualify leads",["research"],{lead_ids:"$research.lead_ids"}),step("demos","website","demo.staging","Staging demos (not published)",["qualify"],{lead_ids:"$qualify.qualified_ids"}),step("drafts","outreach","draft.email","Draft personalised emails",["demos"],{lead_ids:"$demos.lead_ids"}),step("send","outreach","email.send","Send emails (needs your approval)",["drafts"],{email_ids:"$drafts.email_ids"}),step("sync","outreach","crm.update","Sync replies into CRM",["send"])]];
+ if(/revenue|financ/i.test(c))return["Finance report",[step("f","finance","report.finance","Revenue report")]];
+ if(/delayed/i.test(c))return["Delayed projects",[step("d","pm","report.delays","List delayed projects")]];
+ if(/not (responded|replied)|no repl/i.test(c))return["Unanswered leads",[step("q","sales","crm.query","Leads without a response")]];
+ if(/refund/i.test(c))return["Refund (demo)",[step("r","finance","refund","Refund 50.00 (level 3)",[],{invoice_id:"demo-invoice",amount_cents:5000})]];
+ throw Error("Not understood. Try: Research 10 automotive businesses in Amsterdam · revenue report · delayed projects · leads not responded · refund demo")}
+function create(name,obj,steps){const wf={id:uid(),name,obj,status:"running",ts:Date.now(),tasks:steps.map(s=>({...s,id:uid(),st:"pending",err:null,result:null}))};S.wfs.unshift(wf);return wf}
+const resolve=(v,wf)=>{if(typeof v==="string"){const m=v.match(/^\$(\w+)\.(\w+)$/);return m?(wf.tasks.find(t=>t.key===m[1]).result||{})[m[2]]:v}
+ if(Array.isArray(v))return v.map(x=>resolve(x,wf));if(v&&typeof v==="object")return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,resolve(x,wf)]));return v};
+function run(wf){if(S.stop)return;let prog=true,g=0;
+ while(prog&&g++<200){prog=false;if(["paused","cancelled"].includes(wf.status))break;
+  for(const t of wf.tasks){if(!["pending","waiting"].includes(t.st))continue;const dep=t.deps.map(k=>wf.tasks.find(x=>x.key===k));
+   if(dep.some(d=>["failed","cancelled"].includes(d.st))){t.st="cancelled";t.err="a dependency did not complete";prog=true;continue}
+   if(dep.some(d=>d.st!=="completed"))continue;const p=resolve(t.payload,wf),l=lvl(t.action);
+   if(l>=2){let ap=S.approvals.find(a=>a.task===t.id);
+    if(!ap){const em=t.action==="email.send"?(p.email_ids||[]).map(id=>{const e=S.emails.find(x=>x.id===id),ld=e&&S.leads.find(x=>x.id===e.lead);return e?{to:ld.email,subject:e.subject,body:e.body}:null}).filter(Boolean):[];
+     S.approvals.push({id:uid(),task:t.id,wf:wf.id,agent:t.agent,action:t.action,level:l,reason:t.desc,payload:p,emails:em,status:"pending",ts:Date.now()});t.st="waiting";prog=true;continue}
+    if(ap.status==="pending")continue;if(ap.status!=="approved"){t.st="cancelled";t.err="rejected";prog=true;continue}}
+   try{t.result=ACT[t.action](p);if(l>=2&&!t.result.confirmed)throw Error("service did not confirm");t.st="completed"}catch(e){t.st="failed";t.err=e.message}prog=true}}
+ roll(wf);save()}
+function roll(wf){if(["paused","cancelled"].includes(wf.status))return;const s=wf.tasks.map(t=>t.st),term=s.every(x=>["completed","failed","cancelled"].includes(x));
+ wf.status=s.every(x=>x==="completed")?"completed":term&&s.includes("failed")?"failed":term?"cancelled":s.includes("waiting")?"waiting_approval":"running"}
+function vCommand(){return `<div class="c"><h3>Command center</h3><p class="mu">Type an instruction. The planned steps appear below and run until an approval is needed.</p>
+<input id="cmd" placeholder="Research 10 automotive businesses in Amsterdam" autocapitalize="sentences"><div class="row"><button class="p" data-a="ask">Plan &amp; run</button></div>
+<div class="row chips"><button data-a="ex" data-id="Research 10 automotive businesses in Amsterdam">Research 10</button><button data-a="ex" data-id="Show me the revenue report">Revenue</button><button data-a="ex" data-id="Show leads that have not responded">No reply</button><button data-a="ex" data-id="Refund demo">Refund demo</button></div></div>`+
+(S.wfs.length?S.wfs.map(w=>`<div class="c"><h3>${esc(w.name)} ${bd(w.status)}</h3><div class="mu">${esc(w.obj)}</div>`+w.tasks.map(t=>`<div class="t"><span>${esc(t.desc)}<br><span class="mu">${esc(t.agent)} · level ${lvl(t.action)}${t.err?" · "+esc(t.err):""}${t.result?" · "+esc(sum(t.result)):""}</span></span>${bd(t.st)}</div>`).join("")+
+ `<div class="row">${w.status==="paused"?`<button data-a="resume" data-id="${w.id}">Resume</button>`:["completed","cancelled","failed"].includes(w.status)?"":`<button data-a="pause" data-id="${w.id}">Pause</button>`}<button data-a="rerun" data-id="${w.id}">Continue</button>${["completed","cancelled","failed"].includes(w.status)?"":`<button class="d" data-a="cancel" data-id="${w.id}">Cancel</button>`}</div></div>`).join(""):`<p class="mu">No workflows yet. Try the first example above.</p>`)}
+function vApprovals(){const a=S.approvals.filter(x=>x.status==="pending");return a.length?a.map(x=>`<div class="c"><h3>${esc(x.action)} <span class="b ${x.level===3?"bad":"warn"}">Level ${x.level}</span></h3><div class="mu">Agent: ${esc(x.agent)} · ${esc(x.reason)}</div>`+
+ (x.emails.length?`<div class="scroll">`+x.emails.map(e=>`<pre><b>To:</b> ${esc(e.to)}\n<b>Subject:</b> ${esc(e.subject)}\n${esc(e.body)}</pre>`).join("")+`</div>`:`<pre>${esc(JSON.stringify(x.payload))}</pre>`)+
+ `<p class="mu">${x.level===3?"Moves money; may be irreversible. Re-type the exact amount (cents) to confirm.":"External and usually irreversible. In this demo nothing is really sent."}</p>`+
+ (x.level===3?`<input id="amt-${x.id}" inputmode="numeric" placeholder="amount in cents">`:"")+`<div class="row"><button class="p" data-a="approve" data-id="${x.id}">Approve</button><button class="d" data-a="reject" data-id="${x.id}">Reject</button></div></div>`).join(""):`<div class="c"><h3>Nothing waiting</h3><p class="mu">Run a prospecting command to create an approval request.</p></div>`+
+ (S.approvals.some(x=>x.status!=="pending")?`<div class="c"><h3>History</h3>`+S.approvals.filter(x=>x.status!=="pending").map(x=>`<div class="t"><span>${esc(x.action)}</span>${bd(x.status==="approved"?"completed":"cancelled").replace(/>[^<]*</,">"+x.status+"<")}</div>`).join("")+`</div>`:"")}
+
+function click(a,id){const wf=S.wfs.find(w=>w.id===id);
+ if(a==="ex"){$("#cmd").value=id;return "stay"}
+ else if(a==="ask"){const v=$("#cmd").value;try{const[n,s]=parse(v);const w=create(n,v,s);run(w);toast("Workflow created: "+s.length+" step(s)")}catch(x){toast(x.message);return "stay"}}
+ else if(a==="stop"){S.stop=!S.stop;if(!S.stop)S.wfs.forEach(run);save()}
+ else if(a==="pause"){wf.status="paused";save()}else if(a==="resume"){wf.status="running";run(wf)}else if(a==="rerun")run(wf)
+ else if(a==="cancel"){wf.status="cancelled";wf.tasks.forEach(t=>{if(!["completed","failed","cancelled"].includes(t.st)){t.st="cancelled";t.err="workflow cancelled"}});S.approvals.forEach(x=>{if(x.wf===wf.id&&x.status==="pending")x.status="cancelled"});save()}
+ else if(a==="approve"||a==="reject"){const x=S.approvals.find(z=>z.id===id);
+  if(a==="approve"&&x.level===3&&parseInt($("#amt-"+id).value,10)!==x.payload.amount_cents){toast("Amount does not match – not approved");return "stay"}
+  x.status=a==="approve"?"approved":"rejected";run(S.wfs.find(w=>w.id===x.wf));toast(a==="approve"?"Approved (mock – nothing real is sent)":"Rejected")}
+ else return undefined;
+ return true}
+return{vCommand,vApprovals,click,pend:()=>S.approvals.filter(a=>a.status==="pending").length,stopped:()=>S.stop}})();
+
+/* ---------- Supabase-gedeelte ---------- */
+let cfg={};try{cfg=JSON.parse(localStorage.getItem("bys_cfg")||"{}")}catch(e){}
+let sb=null,user=null,rows={},errs={},ed=null,armDel=null,loading=false,busy=false,sec="leads",tab=(location.hash||"#data").slice(1),resetArm=false;
+const EUR=n=>Number(n||0).toLocaleString("nl-NL",{style:"currency",currency:"EUR"});
+const T={
+leads:{label:"Leads",one:"lead",title:r=>r.company,sub:r=>[r.city,r.status,r.score!=null?"score "+r.score:""].filter(Boolean).join(" · "),
+ f:[{k:"company",l:"Bedrijf",req:1},{k:"website",l:"Website"},{k:"email",l:"E-mail",t:"email"},{k:"phone",l:"Telefoon",t:"tel"},{k:"city",l:"Plaats"},{k:"score",l:"Score (0-100)",t:"number"},{k:"status",l:"Status",t:"select",o:["nieuw","gekwalificeerd","benaderd","gereageerd","gewonnen","verloren"]}]},
+clients:{label:"Klanten",one:"klant",title:r=>r.name,sub:r=>[r.email,r.phone].filter(Boolean).join(" · "),
+ f:[{k:"name",l:"Naam",req:1},{k:"email",l:"E-mail",t:"email"},{k:"phone",l:"Telefoon",t:"tel"},{k:"city",l:"Plaats"}]},
+projects:{label:"Projecten",one:"project",title:r=>r.name,sub:r=>[cn(r.client_id),r.status,r.value!=null?EUR(r.value):"",r.due?"deadline "+r.due:""].filter(Boolean).join(" · "),
+ f:[{k:"name",l:"Projectnaam",req:1},{k:"client_id",l:"Klant",t:"select",o:"clients"},{k:"status",l:"Status",t:"select",o:["gepland","actief","gepauzeerd","klaar"]},{k:"value",l:"Waarde (€)",t:"number"},{k:"due",l:"Deadline",t:"date"}]},
+quotes:{label:"Offertes",one:"offerte",title:r=>r.title,sub:r=>[cn(r.client_id),r.status,r.amount!=null?EUR(r.amount):""].filter(Boolean).join(" · "),
+ f:[{k:"title",l:"Titel",req:1},{k:"client_id",l:"Klant",t:"select",o:"clients"},{k:"amount",l:"Bedrag (€)",t:"number"},{k:"status",l:"Status",t:"select",o:["concept","verstuurd","geaccepteerd","afgewezen"]}]},
+tasks:{label:"Taken",one:"taak",title:r=>(r.status==="klaar"?"✓ ":"")+r.title,sub:r=>[r.status,r.due?"voor "+r.due:""].filter(Boolean).join(" · "),
+ f:[{k:"title",l:"Taak",req:1},{k:"due",l:"Deadline",t:"date"},{k:"status",l:"Status",t:"select",o:["open","klaar"]}]},
+notes:{label:"Notities",one:"notitie",title:r=>(r.body||"").slice(0,80),sub:r=>new Date(r.created_at).toLocaleDateString("nl-NL"),
+ f:[{k:"body",l:"Notitie",t:"textarea",req:1}]}};
+const cn=id=>{const c=(rows.clients||[]).find(x=>x.id===id);return c?c.name:""};
+const err=e=>{const m=e&&e.message||String(e);return /does not exist|schema cache|Could not find/i.test(m)?"Tabel of kolom ontbreekt of klopt niet met de app. Voer het SQL-bestand uit. ("+m+")":m};
+function checkKey(k){if(/^sb_secret_/i.test(k))return "Dit is een SECRET key. Gebruik die nooit hier. Neem de Publishable key (begint met sb_publishable_).";
+ if(k.split(".").length===3){try{const p=JSON.parse(atob(k.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));if(p.role==="service_role")return "Dit is de service_role key. Gebruik die nooit hier."}catch(e){}}
+ return k.length<20?"Deze key lijkt te kort.":""}
+const checkUrl=u=>/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(u)?"":"De Project URL moet eruitzien als https://abcdefgh.supabase.co";
+function connect(){sb=null;user=null;rows={};if(!cfg.url||!cfg.key)return;
+ if(!window.supabase){toast("Supabase-bibliotheek niet geladen. Controleer je internet.");return}
+ sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:true,autoRefreshToken:true}});
+ sb.auth.onAuthStateChange((ev,s)=>{const u=s&&s.user||null,was=user&&user.id;user=u;
+  if(u&&u.id!==was)setTimeout(()=>loadAll().then(render),0);else if(!u){rows={};errs={};render()}else render()})}
+async function loadAll(){loading=true;render();
+ for(const t of Object.keys(T)){const{data,error}=await sb.from(t).select("*").order("created_at",{ascending:false});if(error){errs[t]=err(error);rows[t]=[]}else{delete errs[t];rows[t]=data}}
+ loading=false}
+async function reloadT(t){const{data,error}=await sb.from(t).select("*").order("created_at",{ascending:false});if(error){errs[t]=err(error)}else{delete errs[t];rows[t]=data}}
+async function saveForm(){if(busy)return;const{t,id}=ed,o={};
+ for(const f of T[t].f){const el=$("#f-"+f.k);let v=el.value.trim();
+  if(f.t==="number"){v=v===""?null:Number(v.replace(",","."));if(v!==null&&isNaN(v)){toast(f.l+": geen geldig getal");return}}else if(v==="")v=null;
+  if(f.req&&v===null){toast(f.l+" is verplicht");return}o[f.k]=v}
+ busy=true;const q=id?sb.from(t).update(o).eq("id",id).select():sb.from(t).insert(o).select();const{data,error}=await q;busy=false;
+ if(error){toast("Niet opgeslagen: "+err(error));return}
+ if(!data||data.length!==1){toast("Niet opgeslagen: de database accepteerde het niet (controleer inlog en rechten).");return}
+ ed=null;await reloadT(t);render();toast("Opgeslagen in de database")}
+async function delRow(t,id){const{data,error}=await sb.from(t).delete().eq("id",id).select();if(error){toast("Niet verwijderd: "+err(error));return}
+ if(!data||!data.length){toast("Niet verwijderd (geen rechten of bestond niet)");return}await reloadT(t);render();toast("Verwijderd")}
+async function toggleTask(id){const r=rows.tasks.find(x=>x.id===id),ns=r.status==="klaar"?"open":"klaar";
+ const{data,error}=await sb.from("tasks").update({status:ns}).eq("id",id).select();if(error||!data||!data.length){toast("Niet gelukt: "+(error?err(error):"geen rechten"));return}await reloadT("tasks");render()}
+/* ---------- schermen ---------- */
+const needCfg=()=>`<div class="c"><h3>Nog niet verbonden</h3><p class="mu">Ga naar <b>Instellingen</b> en vul je Project URL en Publishable key in.</p><div class="row"><button class="p" data-a="tab" data-id="settings">Naar Instellingen</button></div></div>`;
+const vLogin=()=>`<div class="c"><h3>Inloggen</h3><p class="mu">Alleen jij ziet je gegevens. Log in met het e-mailadres en wachtwoord van je Supabase-account voor dit dashboard.</p>
+<input id="em" type="email" placeholder="E-mail" autocapitalize="none" autocomplete="email" style="margin-bottom:8px"><input id="pw" type="password" placeholder="Wachtwoord (min. 8 tekens)" autocomplete="current-password">
+<div class="row"><button class="p" data-a="login">Inloggen</button><button data-a="signup">Account maken</button></div></div>`;
+function vForm(){const t=ed.t,def=T[t],r=ed.id?rows[t].find(x=>x.id===ed.id):{};
+ return `<div class="c"><h3>${ed.id?"Bewerk":"Nieuwe"} ${def.one}</h3>`+def.f.map(f=>{const v=r[f.k]??"";let inp;
+  if(f.t==="select"){const opts=f.o==="clients"?[["","— geen —"],...(rows.clients||[]).map(c=>[c.id,c.name])]:f.o.map(o=>[o,o]);inp=`<select id="f-${f.k}">${opts.map(([a,b])=>`<option value="${esc(a)}"${String(v)===String(a)||(!v&&!ed.id&&f.o!=="clients"&&a===f.o[0])?" selected":""}>${esc(b)}</option>`).join("")}</select>`}
+  else if(f.t==="textarea")inp=`<textarea id="f-${f.k}" rows="5">${esc(v)}</textarea>`;
+  else inp=`<input id="f-${f.k}" type="${f.t==="number"?"text":f.t||"text"}" ${f.t==="number"?'inputmode="decimal"':""} value="${esc(v)}" autocapitalize="none">`;
+  return `<label>${f.l}${f.req?" *":""}</label>${inp}`}).join("")+`<div class="row"><button class="p" data-a="save">Opslaan</button><button data-a="cancelform">Annuleren</button></div></div>`}
+function vData(){if(!sb)return needCfg();if(!user)return vLogin();if(ed)return vForm();
+ const chips=Object.entries(T).map(([k,v])=>`<button data-a="sec" data-id="${k}"${sec===k?' class="p"':""}>${v.label} ${(rows[k]||[]).length}</button>`).join("");
+ const d=T[sec],list=rows[sec]||[];
+ return `<div class="row chips" style="margin:0 0 12px">${chips}</div>`+(loading?`<p class="mu">Laden…</p>`:"")+
+ (errs[sec]?`<div class="c"><h3 class="bad">Fout</h3><p class="mu">${esc(errs[sec])}</p></div>`:"")+
+ `<div class="row" style="margin:0 0 12px"><button class="p" data-a="new">+ Nieuwe ${d.one}</button><button data-a="reload">Vernieuwen</button></div>`+
+ (list.length?list.map(r=>`<div class="c"><h3>${esc(d.title(r))}</h3><div class="mu">${esc(d.sub(r))}</div><div class="row">`+
+  (sec==="tasks"?`<button data-a="tgl" data-id="${r.id}">${r.status==="klaar"?"Heropen":"Klaar"}</button>`:"")+
+  `<button data-a="edit" data-id="${r.id}">Bewerk</button><button class="d" data-a="del" data-id="${r.id}">${armDel===r.id?"Tik nogmaals":"Verwijder"}</button></div></div>`).join(""):(errs[sec]||loading?"":`<div class="c"><p class="mu">Nog geen ${d.label.toLowerCase()}. Tik op “+ Nieuwe ${d.one}”.</p></div>`))}
+function vMetrics(){if(!sb)return needCfg();if(!user)return vLogin();
+ const L=rows.leads||[],P=rows.projects||[],Q=rows.quotes||[],K=rows.tasks||[],won=L.filter(l=>l.status==="gewonnen").length,
+ sm=(a,f)=>a.reduce((s,x)=>s+Number(f(x)||0),0),tile=(a,b)=>`<div class="tile"><span class="mu">${a}</span><b>${b}</b></div>`;
+ return `<div class="grid">${tile("Leads",L.length)}${tile("Gewonnen",won)}${tile("Conversie",L.length?(won/L.length*100).toFixed(0)+"%":"n.v.t.")}${tile("Klanten",(rows.clients||[]).length)}
+ ${tile("Actieve projecten",P.filter(p=>p.status==="actief").length)}${tile("Open taken",K.filter(k=>k.status==="open").length)}${tile("Offertes open",EUR(sm(Q.filter(q=>["concept","verstuurd"].includes(q.status)),q=>q.amount)))}${tile("Geaccepteerd",EUR(sm(Q.filter(q=>q.status==="geaccepteerd"),q=>q.amount)))}</div>
+ <p class="mu">Alles hier komt uit je database. Er zijn nog geen facturen of betalingen; “geaccepteerd” is geen ontvangen geld.</p>`}
+function vDemo(){return `<div class="c"><h3>Demo met nepdata</h3><p class="mu">Dit onderdeel is een simulatie uit de eerste versie. Er worden verzonnen bedrijven gemaakt, geen e-mails verstuurd en <b>niets wordt in Supabase opgeslagen</b>.</p>
+ <div class="row"><button data-a="stop">${Demo.stopped()?"Demo hervatten":"Noodstop demo"}</button></div>${Demo.stopped()?'<div class="ban" style="margin-top:10px;border-radius:10px">Noodstop actief – demo-workflows staan stil</div>':""}</div>`+(tab==="approvals"?Demo.vApprovals():Demo.vCommand())}
+function vSettings(){const tl=Object.keys(T).map(t=>`<div class="t"><span>${t}</span>${!user?'<span class="mu">—</span>':errs[t]?`<span class="bad">fout</span>`:rows[t]?`<span class="ok">ok (${rows[t].length})</span>`:'<span class="mu">—</span>'}</div>`).join("");
+ return `<div class="c"><h3>Verbinding met Supabase</h3><p class="mu">Vul alleen de <b>Project URL</b> en de <b>Publishable key</b> in. Nooit de Secret key.</p>
+ <label>Project URL</label><input id="cu" value="${esc(cfg.url||"")}" placeholder="https://abcdefgh.supabase.co" autocapitalize="none" autocorrect="off" spellcheck="false">
+ <label>Publishable key</label><input id="ck" value="${esc(cfg.key||"")}" placeholder="sb_publishable_..." autocapitalize="none" autocorrect="off" spellcheck="false">
+ <div class="row"><button class="p" data-a="savecfg">Opslaan en verbinden</button>${cfg.url?'<button class="d" data-a="clearcfg">Wissen</button>':""}</div>
+ <p class="mu">Status: ${!sb?"niet verbonden":user?"verbonden en ingelogd als "+esc(user.email||""):"verbonden, nog niet ingelogd"}</p></div>`+
+ (user?`<div class="c"><h3>Verbindingstest</h3>${tl}<div class="row"><button data-a="reload">Test opnieuw</button><button data-a="logout">Uitloggen</button></div><p class="mu">“ok” betekent dat de tabel gelezen kon worden met jouw login. Ook schrijven wordt pas getest als je iets opslaat.</p></div>`:"")+
+ `<div class="c"><h3>Lokale demo-data</h3><p class="mu">Alleen de nepdata van de demo staat in deze browser.</p><button class="d" data-a="reset">${resetArm?"Tik nogmaals om te wissen":"Wis demo-data"}</button></div>`}
+const TABS=[["data","🗂","Gegevens"],["metrics","📊","Overzicht"],["demo","🧪","Demo"],["settings","⚙️","Instellingen"]];
+function render(){if(tab==="command"||tab==="approvals")tab=tab; const nav=tab==="approvals"?"demo":tab,pend=Demo.pend();
+ $("#nav").innerHTML=TABS.map(([k,i,n])=>`<button class="${nav===k||(k==="demo"&&tab==="command")?"on":""}" data-a="tab" data-id="${k}"><i>${i}</i>${n}${k==="demo"&&pend?`<span class="n">${pend}</span>`:""}</button>`).join("");
+ const tg=$("#tag");tg.textContent=user?"LIVE DATA":sb?"NIET INGELOGD":"NIET VERBONDEN";tg.style.background=user?"#16a34a":"#f59e0b";tg.style.color=user?"#fff":"#111";
+ const demoTabs=tab==="demo"||tab==="command"||tab==="approvals";
+ $("#v").innerHTML=(demoTabs?`<div class="row chips" style="margin:0 0 12px"><button data-a="tab" data-id="demo"${tab!=="approvals"?' class="p"':""}>Command</button><button data-a="tab" data-id="approvals"${tab==="approvals"?' class="p"':""}>Approvals ${pend||""}</button></div>`:"")+
+ (({data:vData,metrics:vMetrics,settings:vSettings}[tab])||vDemo)()}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+ const r=Demo.click(a,id);if(r==="stay")return;if(r){render();return}
+ if(a==="tab"){tab=id;ed=null;try{location.hash=id}catch(x){}}
+ else if(a==="sec"){sec=id;ed=null;armDel=null}
+ else if(a==="new"){ed={t:sec,id:null}}
+ else if(a==="edit"){ed={t:sec,id}}
+ else if(a==="cancelform"){ed=null}
+ else if(a==="save"){await saveForm();return}
+ else if(a==="del"){if(armDel!==id){armDel=id;render();return}armDel=null;await delRow(sec,id);return}
+ else if(a==="tgl"){await toggleTask(id);return}
+ else if(a==="reload"){await loadAll();toast("Opnieuw geladen");}
+ else if(a==="savecfg"){const u=$("#cu").value.trim().replace(/\/+$/,"").replace(/\/rest\/v1$/,""),k=$("#ck").value.trim(),m=checkUrl(u)||checkKey(k);if(m){toast(m);return}
+  cfg={url:u,key:k};try{localStorage.setItem("bys_cfg",JSON.stringify(cfg))}catch(x){}connect();toast("Opgeslagen. Log nu in bij Gegevens.")}
+ else if(a==="clearcfg"){cfg={};try{localStorage.removeItem("bys_cfg")}catch(x){}if(sb)try{await sb.auth.signOut()}catch(x){}sb=null;user=null;rows={};errs={}}
+ else if(a==="login"){const{error}=await sb.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});if(error)toast(error.message);return}
+ else if(a==="signup"){const p=$("#pw").value;if(p.length<8){toast("Wachtwoord moet minstens 8 tekens zijn");return}const{data,error}=await sb.auth.signUp({email:$("#em").value.trim(),password:p});
+  if(error)toast(error.message);else if(!data.session)toast("Account gemaakt. Bevestig eerst de e-mail die Supabase stuurt en log daarna in.");else toast("Account gemaakt en ingelogd");return}
+ else if(a==="logout"){await sb.auth.signOut();return}
+ else if(a==="reset"){if(!resetArm){resetArm=true;render();return}try{localStorage.removeItem("bys")}catch(x){}resetArm=false;location.reload();return}
+ render()});
+addEventListener("hashchange",()=>{tab=(location.hash||"#data").slice(1);render()});
+connect();render();
+
+</script></body></html>
